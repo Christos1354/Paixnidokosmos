@@ -1,12 +1,17 @@
 {
-  "name": "Παίζω με τον Παππού",
-  "short_name": "Παππούς",
-  "start_url": "./",
+  "name": "Παιχνιδόκοσμος",
+  "short_name": "Παιχνιδόκοσμος",
+  "description": "80 παιχνίδια μάθησης για παιδιά 3–12 ετών",
+  "lang": "el",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#fff6d6",
-  "theme_color": "#ff5a8a",
+  "background_color": "#150e30",
+  "theme_color": "#150e30",
   "icons": [
-    {"src": "eikonidio-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "eikonidio-512.png", "sizes": "512x512", "type": "image/png"}
+    { "src": "assets/icon-star-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-star-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-star-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/icon-star-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

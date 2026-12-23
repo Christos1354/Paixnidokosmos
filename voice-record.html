@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Η φωνή μου — Παιχνιδόκοσμος</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body data-level="home" class="vsbody">
+<header class="vshead">
+  <a class="backbtn" href="index.html" style="margin:0">← Πίσω στο παιχνίδι</a>
+  <div>
+    <h1>🎙️ Η φωνή μου</h1>
+    <p>Ηχογράφησε εσύ τις φράσεις — να ακούγεται ανθρώπινη, όχι ρομπότ.</p>
+  </div>
+</header>
+
+<main class="vsmain">
+  <section class="vscard">
+    <h2>Πώς δουλεύει</h2>
+    <ol class="vsteps">
+      <li>Άγγιξε <b>●</b> δίπλα σε μια φράση, πες τη <b>δυνατά και καθαρά</b> και ξαναπάτησε <b>■</b> για να σταματήσεις (σταματάει μόνο του στα 8 δευτερόλεπτα).</li>
+      <li>Άκουσέ τη με <b>▶</b>. Αν δεν σου αρέσει, ξαναηχογράφησε — η νέα παίρνει τη θέση της παλιάς.</li>
+      <li>Το παιχνίδι χρησιμοποιεί <b>τη φωνή σου</b> όπου υπάρχει ηχογράφηση και τη φωνή του υπολογιστή όπου λείπει.</li>
+    </ol>
+    <p class="vsnote">
+      Ξεκίνα από τις <b>φράσεις επιβράβευσης</b> («Μπράβο!»), την <b>ενθάρρυνση</b> και τις <b>οδηγίες</b> — είναι οι πιο συχνές.
+      Οι ερωτήσεις που αλλάζουν αριθμούς (π.χ. «Πόσο κάνει 37 + 25;») δεν ηχογραφούνται.
+    </p>
+    <p class="vsnote">Οι ηχογραφήσεις μένουν <b>μόνο σε αυτή τη συσκευή</b> (στον φυλλομετρητή). Αν αλλάξεις το όνομα του παιδιού, ξαναηχογράφησε τις φράσεις επιβράβευσης για να ακούγεται το νέο όνομα.</p>
+    <div class="vsstats">
+      <span class="chip">Ηχογραφημένες <b id="vrDone">0</b> / <b id="vrTotal">0</b></span>
+      <span class="chip" id="vrMic">Μικρόφωνο: όχι ακόμη</span>
+      <span class="chip" id="vrStore">Αποθήκευση: —</span>
+    </div>
+    <p class="vsnote vrerror" id="vrError" hidden></p>
+  </section>
+
+  <section class="vscard vstools">
+    <input id="vrSearch" class="nameinput" type="search" placeholder="Αναζήτηση φράσης…" aria-label="Αναζήτηση φράσης" />
+    <select id="vrCat" class="nameinput" aria-label="Κατηγορία"></select>
+    <button class="btn btn--sm vbtn--next" id="vrNext" type="button">➡️ Επόμενη που λείπει</button>
+    <button class="btn btn--sm" id="vrDemo" type="button" style="background:#1b1440;color:#fff">▶️ Άκουσε δείγμα</button>
+  </section>
+
+  <div id="vrList"></div>
+</main>
+
+<script src="js/core.js"></script>
+<script src="js/voice-clips.js"></script>
+<script src="js/games-l0.js"></script>
+<script src="js/games-l1.js"></script>
+<script src="js/extra-l1.js"></script>
+<script src="js/games-l2.js"></script>
+<script src="js/extra-l2.js"></script>
+<script src="js/games-l3.js"></script>
+<script src="js/extra-l3.js"></script>
+<script src="js/games-l4.js"></script>
+<script src="js/extra-l4.js"></script>
+<script src="js/voice-lines.js"></script>
+<script>
+(function () {
+  const lines = PK.VOICE_LINES || [];
+  const byId = {};
+  lines.forEach((l) => { byId[l.id] = l; });
+
+  const list = document.getElementById('vrList');
+  const search = document.getElementById('vrSearch');
+  const sel = document.getElementById('vrCat');
+  const errEl = document.getElementById('vrError');
+  const micEl = document.getElementById('vrMic');
+  const storeEl = document.getElementById('vrStore');
+  const doneEl = document.getElementById('vrDone');
+  const totalEl = document.getElementById('vrTotal');
+
+  const cats = [];
+  lines.forEach((l) => { if (cats.indexOf(l.cat) === -1) cats.push(l.cat); });
+  sel.innerHTML = '<option value="">Όλες οι κατηγορίες</option>' +
+    cats.map((c) => '<option value="' + PK.esc(c) + '">' + PK.esc(c) + ' (' + lines.filter((l) => l.cat === c).length + ')</option>').join('');
+  totalEl.textContent = lines.length;
+
+  let stream = null;
+  let recorder = null;
+  let recordingId = null;
+  let ticker = null;
+  let startedAt = 0;
+  let lastRendered = '';
+
+  function showError(msg) {
+    if (!msg) { errEl.hidden = true; errEl.textContent = ''; return; }
+    errEl.hidden = false;
+    errEl.innerHTML = msg;
+  }
+
+  function bestMime() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    const candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+    for (const m of candidates) { if (MediaRecorder.isTypeSupported(m)) return m; }
+    return '';
+  }
+
+  async function ensureMic() {
+    if (stream && stream.active) return stream;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('unsupported');
+    }
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    micEl.textContent = 'Μικρόφωνο: έτοιμο ✓';
+    return stream;
+  }
+
+  function stopRecorder() {
+    if (recorder && recorder.state === 'recording') recorder.stop();
+  }
+
+  async function startRecording(id, row) {
+    if (recordingId) return;
+    showError('');
+    try {
+      const mic = await ensureMic();
+    } catch (e) {
+      const fileProto = location.protocol === 'file:';
+      showError(
+        (e && e.name === 'NotAllowedError'
+          ? 'Το μικρόφωνο είναι κλειστό. Άνοιξέ το από τις ρυθμίσεις του περιηγητή για αυτή τη σελίδα και δοκίμασε ξανά.'
+          : e && e.message === 'unsupported'
+            ? 'Αυτός ο περιηγητής δεν δίνει πρόσβαση στο μικρόφωνο.'
+            : 'Δεν άνοιξε το μικρόφωνο.') +
+        (fileProto ? ' Αν συνεχίσει, άνοιξε το παιχνίδι από τοπικό server (δείτε το README).' : '')
+      );
+      return;
+    }
+
+    const mime = bestMime();
+    try {
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : {});
+    } catch (e) {
+      try { recorder = new MediaRecorder(stream); } catch (e2) {
+        showError('Η εγγραφή ήχου δεν υποστηρίζεται σε αυτόν τον περιηγητή.');
+        return;
+      }
+    }
+
+    const chunks = [];
+    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    recorder.onstop = async () => {
+      clearInterval(ticker);
+      ticker = null;
+      const id2 = recordingId;
+      const type = recorder.mimeType || mime || 'audio/webm';
+      recordingId = null;
+      recorder = null;
+      document.body.classList.remove('is-recording');
+      const blob = new Blob(chunks, { type: type });
+      if (!id2) return;
+      if (blob.size < 900) {
+        setRowState(id2, 'Πολύ σύντομο — δοκίμασε ξανά', false);
+        return;
+      }
+      try {
+        await PK.clips.save(id2, blob);
+        setRowState(id2, 'Αποθηκεύτηκε ✓ — άκουσέ το με ▶', true);
+      } catch (e) {
+        setRowState(id2, e.message === 'quota' ? 'Γεμάτος χώρος — διάγραψε παλιές ηχογραφήσεις' : 'Δεν αποθηκεύτηκε', false);
+      }
+      updateStats();
+    };
+
+    recordingId = id;
+    chunks.length = 0;
+    recorder.start();
+    document.body.classList.add('is-recording');
+    startedAt = Date.now();
+    setRowState(id, 'Ηχογραφεί… 0.0s — πάτα ■ για τέλος', false);
+    ticker = setInterval(() => {
+      if (!recordingId) return;
+      const s = ((Date.now() - startedAt) / 1000).toFixed(1);
+      setRowState(recordingId, 'Ηχογραφεί… ' + s + 's — πάτα ■ για τέλος', false);
+      if (Date.now() - startedAt > 8000) stopRecorder();
+    }, 120);
+  }
+
+  function setRowState(id, text, isDone) {
+    const row = list.querySelector('[data-id="' + id + '"]');
+    if (!row) return;
+    const stateEl = row.querySelector('.vstate');
+    if (stateEl) stateEl.textContent = text;
+    if (isDone) row.classList.add('is-done');
+    const play = row.querySelector('[data-act="play"]');
+    const del = row.querySelector('[data-act="del"]');
+    if (play) play.disabled = !PK.clips.has(id);
+    if (del) del.disabled = !PK.clips.has(id);
+    row.classList.toggle('is-recording', id === recordingId);
+  }
+
+  function updateStats() {
+    const done = PK.clips.count();
+    doneEl.textContent = done;
+    storeEl.textContent = 'Αποθήκευση: ' + (PK.clips.mode === 'indexeddb' ? 'IndexedDB' : PK.clips.mode === 'localstorage' ? 'localStorage' : '…');
+  }
+
+  function displayText(line) {
+    /* Οι φράσεις επιβράβευσης λέγονται με το όνομα του παιδιού. */
+    if (/^praise-/.test(line.id) && PK.personalize) return PK.personalize(line.text);
+    return line.text;
+  }
+
+  function rowHTML(line, index) {
+    const done = PK.clips.has(line.id);
+    return '<article class="vrow vrow--rec ' + (done ? 'is-done' : '') + '" data-id="' + line.id + '">' +
+      '<span class="vnum">' + (index + 1) + '</span>' +
+      '<div class="vtext">' + PK.esc(displayText(line)) +
+        '<div class="vmeta"><code class="vid">' + line.id + '</code><span class="vstate">' +
+          (done ? 'Ηχογραφημένο ✓' : 'Χωρίς ηχογράφηση') + '</span></div>' +
+      '</div>' +
+      '<div class="vacts">' +
+        '<button class="vbtn vbtn--rec" type="button" data-act="rec" aria-label="Ηχογράφηση" title="Ηχογράφηση">●</button>' +
+        '<button class="vbtn vbtn--play" type="button" data-act="play" aria-label="Άκουσε" title="Άκουσε"' + (done ? '' : ' disabled') + '>▶</button>' +
+        '<button class="vbtn vbtn--del" type="button" data-act="del" aria-label="Διαγραφή" title="Διαγραφή"' + (done ? '' : ' disabled') + '>🗑</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function render() {
+    const q = search.value.trim().toLowerCase();
+    const cat = sel.value;
+    const filtered = lines.filter((l) =>
+      (!cat || l.cat === cat) &&
+      (!q || l.text.toLowerCase().indexOf(q) !== -1 || l.id.indexOf(q) !== -1)
+    );
+    const groups = [];
+    filtered.forEach((l) => {
+      let g = groups.filter((x) => x.cat === l.cat)[0];
+      if (!g) { g = { cat: l.cat, items: [] }; groups.push(g); }
+      g.items.push(l);
+    });
+    list.innerHTML = groups.map((g) => {
+      const doneCount = g.items.filter((l) => PK.clips.has(l.id)).length;
+      return '<section class="vsgroup"><h2>' + PK.esc(g.cat) +
+        ' <span class="vscount">' + doneCount + '/' + g.items.length + '</span></h2>' +
+        g.items.map((l, i) => rowHTML(l, i)).join('') + '</section>';
+    }).join('') || '<p class="vsnote">Δεν βρέθηκαν φράσεις.</p>';
+    lastRendered = list.innerHTML;
+  }
+
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const row = btn.closest('.vrow');
+    const id = row && row.dataset.id;
+    if (!id) return;
+    const act = btn.dataset.act;
+
+    if (act === 'rec') {
+      if (recordingId === id) { stopRecorder(); return; }
+      if (recordingId) { stopRecorder(); return; }
+      startRecording(id, row);
+      return;
+    }
+    if (act === 'play') {
+      const url = PK.clips.url(id);
+      if (!url) return;
+      try {
+        const a = new Audio(url);
+        a.play();
+        row.classList.add('is-playing');
+        a.onended = () => row.classList.remove('is-playing');
+      } catch (err) {}
+      return;
+    }
+    if (act === 'del') {
+      await PK.clips.remove(id);
+      row.classList.remove('is-done');
+      setRowState(id, 'Διαγράφηκε', false);
+      updateStats();
+      return;
+    }
+  });
+
+  search.addEventListener('input', render);
+  sel.addEventListener('change', render);
+
+  document.getElementById('vrNext').addEventListener('click', () => {
+    const target = lines.filter((l) => (!sel.value || l.cat === sel.value) && !PK.clips.has(l.id))[0];
+    if (!target) { showError('Τέλεια! Δεν λείπει καμία φράση σε αυτή την κατηγορία.'); return; }
+    showError('');
+    sel.value = '';
+    search.value = '';
+    render();
+    const row = list.querySelector('[data-id="' + target.id + '"]');
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('is-target');
+      setTimeout(() => row.classList.remove('is-target'), 1600);
+    }
+  });
+
+  document.getElementById('vrDemo').addEventListener('click', () => {
+    const first = lines.filter((l) => PK.clips.has(l.id))[0];
+    if (first) {
+      const a = new Audio(PK.clips.url(first.id));
+      a.play();
+    } else {
+      PK.say('Δεν έχεις ηχογραφήσει ακόμη. Πάτα το ● δίπλα σε μια φράση.');
+    }
+  });
+
+  function syncRows() {
+    list.querySelectorAll('.vrow--rec').forEach((row) => {
+      const id = row.dataset.id;
+      const isDone = PK.clips.has(id);
+      row.classList.toggle('is-done', isDone);
+      const play = row.querySelector('[data-act="play"]');
+      const del = row.querySelector('[data-act="del"]');
+      if (play) play.disabled = !isDone;
+      if (del) del.disabled = !isDone;
+      const stateEl = row.querySelector('.vstate');
+      if (stateEl && !row.classList.contains('is-recording')) {
+        stateEl.textContent = isDone ? 'Ηχογραφημένο ✓' : 'Χωρίς ηχογράφηση';
+      }
+    });
+    updateStats();
+  }
+
+  PK.clips.init().then(() => {
+    render();
+    updateStats();
+    if (PK.clips.mode === 'localstorage') {
+      showError('Ο περιηγητής δεν επιτρέπει IndexedDB εδώ· οι ηχογραφήσεις αποθηκεύονται με μικρότερο όριο χώρου.');
+    }
+  });
+  PK.clips.onChange(syncRows);
+})();
+</script>
+</body>
+</html>

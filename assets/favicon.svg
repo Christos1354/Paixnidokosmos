@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFB020"/>
+      <stop offset=".42" stop-color="#FF4D6D"/>
+      <stop offset="1" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="star" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".6" stop-color="#FFF5EA"/>
+      <stop offset="1" stop-color="#FFD8C6"/>
+    </linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#2A0A3A" flood-opacity=".34"/>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="84" cy="372" r="9" fill="#FFE066" opacity=".7"/>
+  <circle cx="432" cy="300" r="7" fill="#7CE7D8" opacity=".7"/>
+  <circle cx="404" cy="92" r="10" fill="#FFB3C7" opacity=".7"/>
+
+  <g filter="url(#sh)">
+    <path d="M256 86 L298 198 L418 204 L325 278 L356 394 L256 328
+             L156 394 L188 278 L94 204 L214 198 Z"
+          fill="url(#star)" stroke="rgba(42,10,58,.10)" stroke-width="3"/>
+  </g>
+
+  <g fill="#2A1240">
+    <circle cx="222" cy="236" r="11"/>
+    <circle cx="292" cy="236" r="11"/>
+  </g>
+  <path d="M228 268 Q256 296 284 268" fill="none" stroke="#2A1240" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="196" cy="262" r="14" fill="#FF8FAB" opacity=".55"/>
+  <circle cx="318" cy="262" r="14" fill="#FF8FAB" opacity=".55"/>
+</svg>
