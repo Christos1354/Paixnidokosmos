@@ -840,7 +840,7 @@
       $$('.pad', s.body).forEach((p) => p.addEventListener('click', () => press(parseInt(p.dataset.pad, 10))));
     }
 
-    s.setHint('Μην βιάζεσαι. Πρώτα άκουσε/δες όλη τη σειρά και μετά πάτησε.');
+    s.setHint('Μη βιάζεσαι. Πρώτα άκουσε/δες όλη τη σειρά και μετά πάτησε.');
     s.after(400, startRound);
   };
 
